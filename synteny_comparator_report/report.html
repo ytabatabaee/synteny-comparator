@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synteny Comparator</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #183445; --muted: #526b78; --line: #d8e4e8; --paper: #fff;
+  --background: #edf3f4; --surface: #f5f9fa; --accent: #096b67; --accent-bg: #e1f2ef;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--ink); background: var(--background); font-size: 14px; line-height: 1.45;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { max-width: 1330px; margin: auto; padding: 37px 28px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.09; letter-spacing: -.046em; }
+h2 { font-size: 22px; line-height: 1.2; letter-spacing: -.023em; }
+h3 { font-size: 15px; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+header > p { margin-top: 8px; font-size: 16px; overflow-wrap: anywhere; }
+.stats { display: flex; flex-wrap: wrap; gap: 6px 25px; margin: 16px 0 23px; color: var(--muted); }
+.stats b { color: var(--ink); font-size: 16px; font-variant-numeric: tabular-nums; }
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; margin: 0 0 15px; overflow: hidden; }
+.panel-head { padding: 17px 20px 13px; }
+.panel-head p { margin-top: 4px; }
+.agreement { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 0 20px 14px; }
+.metric { margin: 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.metric dt { font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
+.metric dd { margin: 0; }
+.metric strong { display: block; font-size: 23px; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+.metric span { color: var(--muted); font-size: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 7px 14px; align-items: center; }
+.spread { justify-content: space-between; }
+.controls { margin-top: 13px; }
+button, select, input { font: inherit; color: inherit; }
+button, select, input:not([type=checkbox]) {
+  min-height: 34px; border: 1px solid #c7d8de; border-radius: 7px; padding: 5px 9px; background: #fff;
+}
+select { max-width: min(100%, 24rem); }
+button { cursor: pointer; font-weight: 620; }
+button:hover:not(:disabled), .sequence:hover { border-color: var(--accent); background: var(--accent-bg); }
+button:disabled, select:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.primary { background: var(--accent-bg); border-color: #8fbab5; color: #09534e; }
+.overview { padding: 0 17px 12px; }
+.sequence { display: grid; grid-template-columns: minmax(76px, 11%) minmax(0, 1fr) minmax(56px, 9%);
+  align-items: center; gap: 12px; width: 100%; text-align: left; margin: 4px 0; min-height: 38px; }
+.sequence[aria-pressed=true] { background: #e9f5f3; border-color: #72aaa4; }
+.sequence span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sequence canvas { display: block; width: 100%; height: 25px; min-width: 0; }
+.extent { color: var(--muted); text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+.overview-axis { color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; margin: 0 10% 3px 12%; }
+.page-label { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.legend { margin: 7px 0 0; color: var(--muted); font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.swatch { width: 12px; height: 9px; border-radius: 2px; flex: none; background: var(--color); }
+.track-labels { margin-top: 7px; font-size: 12px; color: var(--muted); }
+.track-labels strong { color: var(--ink); }
+.range { gap: 7px; }
+.range input { width: 105px; font-variant-numeric: tabular-nums; }
+#range-error { color: #963a2b; font-size: 13px; }
+#detail { display: block; width: 100%; background: var(--surface); border-block: 1px solid var(--line); touch-action: pan-y; }
+.tip { max-width: min(350px, calc(100vw - 16px)); pointer-events: none; z-index: 1; position: fixed;
+  color: #fff; background: #153647; padding: 7px 10px; border-radius: 6px; font-size: 12px; overflow-wrap: anywhere; }
+.panel-foot { border-top: 1px solid var(--line); color: var(--muted); padding: 8px 20px; font-size: 12px; }
+.inspect { min-height: 66px; padding: 13px 20px 15px; overflow-wrap: anywhere; }
+.inspect p { margin-top: 4px; }
+.inspect p + .table-wrap { margin-top: 9px; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; color: var(--muted); background: var(--surface); white-space: nowrap; }
+td:first-child, #sequence-select { overflow-wrap: anywhere; }
+tbody tr:last-child td { border-bottom: 0; }
+.table-button { min-height: 28px; padding: 3px 8px; color: var(--accent); text-align: left; }
+.table-button[aria-pressed=true] { background: var(--accent-bg); border-color: #72aaa4; }
+.controls label { font-size: 13px; }
+#block-query { width: min(16rem, 52vw); }
+footer { font-size: 12px; color: var(--muted); }
+@media (max-width: 650px) {
+  main { padding: 22px 10px; }
+  .panel-head, .inspect, .panel-foot { padding-inline: 12px; }
+  .agreement { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-inline: 12px; }
+  .metric { padding-inline: 9px; }
+  .overview { padding-inline: 8px; }
+  .sequence { gap: 6px; }
+  th, td { padding-inline: 7px; }
+  .overview-axis { margin-inline: 83px 63px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Synteny Comparator</h1>
+    <p id="subtitle" class="muted"></p>
+    <div id="counts" class="stats"></div>
+  </header>
+  <noscript><p>Enable JavaScript to explore the map. The comparison TSV files contain the same results.</p></noscript>
+
+  <section class="panel" aria-labelledby="agreement-heading">
+    <div class="panel-head row spread">
+      <h2 id="agreement-heading">Block-set agreement</h2>
+      <label for="agreement-scope">Scope
+        <select id="agreement-scope">
+          <option value="all">All sequences</option>
+          <option value="sequence">Selected sequence</option>
+        </select>
+      </label>
+    </div>
+    <div class="agreement" id="agreement" aria-live="polite"></div>
+    <p class="panel-foot">Jaccard is the share of covered bases found in both sets. One-to-one matches use the run’s overlap filters.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="overview-heading">
+    <div class="panel-head">
+      <h2 id="overview-heading">Ancestral sequence overview</h2>
+      <p class="muted">Choose a sequence to see both block sets at the same coordinates.</p>
+      <div id="track-labels" class="row track-labels"></div>
+      <div id="legend" class="row legend" aria-label="Block relationship colors"></div>
+    </div>
+    <div class="overview">
+      <div id="overview-axis" class="overview-axis" aria-hidden="true"><span>0 bp</span><span id="overview-max"></span></div>
+      <div id="sequences" aria-label="Ancestral sequences"></div>
+      <p id="empty-overview" class="muted" hidden>No ancestral intervals are available to draw.</p>
+      <div id="overview-pages" class="row controls">
+        <button id="previous-sequences" type="button">Previous</button>
+        <button id="next-sequences" type="button">Next</button>
+        <span class="page-label" id="sequence-pages" aria-live="polite"></span>
+      </div>
+    </div>
+    <p class="panel-foot" id="extent-note"></p>
+  </section>
+
+  <section id="detail-panel" class="panel" aria-labelledby="detail-heading">
+    <div class="panel-head">
+      <div class="row spread">
+        <div><h2 id="detail-heading">Sequence detail</h2><p id="detail-meta" class="muted"></p></div>
+        <div class="row">
+          <label for="sequence-select">Sequence</label><select id="sequence-select"></select>
+          <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+          <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+          <button id="fit" type="button">Fit sequence</button>
+        </div>
+      </div>
+      <form id="range-form" class="row range controls">
+        <label for="range-start">Start (bp)</label><input id="range-start" inputmode="numeric" required>
+        <label for="range-end">End (bp)</label><input id="range-end" inputmode="numeric" required>
+        <button type="submit">Go to range</button><span id="range-error" role="status"></span>
+      </form>
+    </div>
+    <canvas id="detail" role="img" aria-label="Two aligned block tracks. The block table offers keyboard-accessible inspection."></canvas>
+    <div id="tooltip" class="tip" role="tooltip" hidden></div>
+    <div id="inspect" class="inspect" aria-live="polite"></div>
+    <p class="panel-foot">Hover for coordinates or drag to pan. The same block ID can appear on both sides of a gap. Click a run to inspect the whole block.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="blocks-heading">
+    <div class="panel-head">
+      <h2 id="blocks-heading">Find a block</h2>
+      <div class="row controls">
+        <label for="block-query">Block ID</label><input type="search" id="block-query" placeholder="Search all sequences">
+        <label for="relationship-filter">Relationship</label>
+        <select id="relationship-filter"><option value="">All relationships</option></select>
+        <label><input type="checkbox" id="all-blocks"> Include other sequences and unmapped blocks</label>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table aria-label="Blocks">
+        <thead><tr><th scope="col">Block ID</th><th scope="col">Block set</th><th scope="col">Relationship</th><th scope="col">Ancestral bp</th><th scope="col">Species</th></tr></thead>
+        <tbody id="block-rows"></tbody>
+      </table>
+    </div>
+    <div id="block-pagination" class="panel-foot row">
+      <button id="previous-blocks" type="button">Previous</button>
+      <button id="next-blocks" type="button">Next</button>
+      <span id="block-pages" class="page-label" aria-live="polite"></span>
+    </div>
+  </section>
+  <footer>Coordinates are zero-based and half-open. Relationships reflect the thresholds used for this comparison.</footer>
+</main>
+<script type="application/json" id="report-data">/* REPORT_DATA */</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("report-data").textContent);
+const $ = id => document.getElementById(id);
+const number = n => n.toLocaleString("en-US");
+const percent = n => n === null ? "—" : (100 * n).toLocaleString("en-US", {maximumFractionDigits: 2}) + "%";
+const palette = {
+  one_to_one: ["One-to-one", "#177d77"],
+  split: ["Split", "#a45a1c"],
+  merge: ["Merge", "#6555a6"],
+  complex: ["Complex", "#a44569"],
+  left_only: ["Left only", "#376fa8"],
+  right_only: ["Right only", "#687981"],
+};
+const chromosomes = data.chromosomes;
+const tracks = data.families.map(side => new Map(Object.entries(side)));
+const locations = tracks.map(() => new Map());
+const links = tracks.map(() => new Map());
+const CHROMOSOME_PAGE = 8;
+const BLOCK_PAGE = 12;
+const maxLength = Math.max(1, chromosomes[0]?.length || 0);
+const state = {sequence: 0, start: 0, end: chromosomes[0]?.length || 0,
+  sequencePage: 0, blockPage: 0, filter: "", query: "", all: !chromosomes.length, selected: null};
+let overviewCanvases = [];
+let visibleBlocks = [];
+let plot = {left: 87, width: 1};
+let drag = null;
+let frame = null;
+
+function element(tag, text, parent) {
+  const node = document.createElement(tag);
+  if (text !== null) node.textContent = text;
+  if (parent) parent.append(node);
+  return node;
+}
+
+function button(text, parent, handler) {
+  const key = element("button", text, parent);
+  key.type = "button";
+  key.addEventListener("click", handler);
+  return key;
+}
+
+function unit(n) {
+  for (const [size, label] of [[1e9, "Gb"], [1e6, "Mb"], [1e3, "kb"]]) {
+    if (n >= size) return (n / size).toLocaleString("en-US", {maximumFractionDigits: 2}) + " " + label;
+  }
+  return number(n) + " bp";
+}
+
+for (const [index, sequence] of chromosomes.entries()) {
+  const option = element("option", sequence.name, $("sequence-select"));
+  option.value = index;
+  for (const [side, runs] of sequence.tracks.entries()) {
+    for (const [start, end, id] of runs) {
+      if (!locations[side].has(id)) locations[side].set(id, new Map());
+      const bySequence = locations[side].get(id);
+      const extent = bySequence.get(index);
+      bySequence.set(index, extent ? [extent[0], Math.max(extent[1], end), extent[2] + 1] : [start, end, 1]);
+    }
+  }
+}
+for (const edge of data.edges) {
+  for (const side of [0, 1]) {
+    if (!links[side].has(edge[side])) links[side].set(edge[side], []);
+    links[side].get(edge[side]).push(edge);
+  }
+}
+for (const side of links) {
+  for (const matches of side.values()) matches.sort((a, b) => b[2] - a[2] || b[3] - a[3]);
+}
+
+$("subtitle").textContent = data.labels.join("  /  ") + (data.ancestor ? " · " + data.ancestor : "");
+document.title = "Synteny Comparator · " + data.labels.join(" / ");
+for (const [value, label] of [[data.counts.left_families, "left blocks"], [data.counts.right_families, "right blocks"],
+  [chromosomes.length, "ancestral sequences"], [data.counts.overlap_edges, "overlapping pairs"]]) {
+  const item = element("span", null, $("counts"));
+  element("b", number(value), item);
+  item.append(" " + label);
+}
+for (const [side, label] of data.labels.entries()) {
+  const key = element("span", null, $("track-labels"));
+  element("strong", side ? "Bottom" : "Top", key);
+  key.append(" · " + label);
+}
+for (const [id, [label, color]] of Object.entries(palette)) {
+  const item = element("span", null, $("legend"));
+  element("i", null, item).className = "swatch";
+  item.firstChild.style.setProperty("--color", color);
+  item.append(label);
+  element("option", label, $("relationship-filter")).value = id;
+}
+$("overview-max").textContent = unit(maxLength);
+$("extent-note").textContent = !chromosomes.length ? "Use the block table to inspect unmapped blocks."
+  : chromosomes.every(sequence => sequence.known) ? "Tracks share a scale. Gray bars show full sequence lengths."
+  : chromosomes.some(sequence => sequence.known) ? "Tracks share a scale. An asterisk marks an observed extent."
+  : "Tracks share a scale. Sequence sizes were unavailable, so bars end at the last mapped base.";
+$("empty-overview").hidden = !!chromosomes.length;
+$("overview-axis").hidden = !chromosomes.length;
+$("detail-panel").hidden = !chromosomes.length && !tracks.some(side => side.size);
+$("all-blocks").checked = state.all;
+$("previous-sequences").onclick = () => { state.sequencePage--; buildOverview(); };
+$("next-sequences").onclick = () => { state.sequencePage++; buildOverview(); };
+$("previous-blocks").onclick = () => { state.blockPage--; renderTable(); };
+$("next-blocks").onclick = () => { state.blockPage++; renderTable(); };
+
+function renderAgreement() {
+  const sequenceOption = $("agreement-scope").options[1];
+  const sequence = chromosomes[state.sequence];
+  sequenceOption.disabled = !sequence;
+  sequenceOption.textContent = sequence ? "Selected sequence · " + sequence.name : "Selected sequence";
+  const scoped = $("agreement-scope").value === "sequence" && sequence;
+  const totals = (scoped ? sequence.correspondence : data.correspondence) || {};
+  const amount = (part, whole) => unit(part || 0) + " of " + unit(whole || 0);
+  const dataRows = [
+    ["Jaccard", totals.jaccard, amount(totals.shared_bp, totals.union_bp) + " in both sets"],
+    [data.labels[0] + " footprint covered", totals.left_coverage, amount(totals.shared_bp, totals.left_bp)],
+    [data.labels[1] + " footprint covered", totals.right_coverage, amount(totals.shared_bp, totals.right_bp)],
+    ["Shared bp in one-to-one matches", totals.one_to_one_shared_fraction, amount(totals.one_to_one_bp, totals.shared_bp)],
+  ];
+  const list = $("agreement");
+  list.replaceChildren();
+  for (const [label, ratio, detail] of dataRows) {
+    const metric = element("dl", null, list);
+    metric.className = "metric";
+    element("dt", label, metric);
+    const value = element("dd", null, metric);
+    element("strong", percent(ratio ?? null), value);
+    if (ratio != null) element("span", detail, value);
+  }
+}
+
+$("agreement-scope").onchange = renderAgreement;
+
+function surface(canvas, height) {
+  const width = Math.max(1, canvas.clientWidth);
+  const dpi = window.devicePixelRatio || 1;
+  canvas.style.height = height + "px";
+  canvas.width = Math.round(width * dpi);
+  canvas.height = Math.round(height * dpi);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpi, dpi);
+  return {ctx, width};
+}
+
+function color(side, id) {
+  return palette[tracks[side].get(id)[0]][1];
+}
+
+function passes(side, id) {
+  return !state.filter || tracks[side].get(id)[0] === state.filter;
+}
+
+function buildOverview() {
+  const first = CHROMOSOME_PAGE * state.sequencePage;
+  const end = Math.min(first + CHROMOSOME_PAGE, chromosomes.length);
+  $("sequences").replaceChildren();
+  overviewCanvases = chromosomes.slice(first, end).map((sequence, offset) => {
+    const index = first + offset;
+    const row = button("", $("sequences"), () => changeSequence(index, false));
+    row.className = "sequence";
+    row.setAttribute("aria-pressed", index === state.sequence);
+    const name = element("span", sequence.name, row);
+    name.title = sequence.name;
+    const canvas = element("canvas", null, row);
+    canvas.setAttribute("aria-hidden", "true");
+    element("span", unit(sequence.length) + (sequence.known ? "" : "*"), row).className = "extent";
+    return {canvas, sequence};
+  });
+  $("overview-pages").hidden = chromosomes.length <= CHROMOSOME_PAGE;
+  $("previous-sequences").disabled = first === 0;
+  $("next-sequences").disabled = end === chromosomes.length;
+  $("sequence-pages").textContent = (first + 1) + "–" + end + " of " + number(chromosomes.length);
+  drawOverview();
+}
+
+function drawOverview() {
+  for (const {canvas, sequence} of overviewCanvases) {
+    const {ctx, width} = surface(canvas, 25);
+    const x = coordinate => coordinate / maxLength * width;
+    for (const [side, runs] of sequence.tracks.entries()) {
+      const y = 3 + side * 12;
+      ctx.fillStyle = "#dbe5e8";
+      ctx.fillRect(0, y, x(sequence.length), 7);
+      for (const [start, end, id] of runs) {
+        if (!passes(side, id)) continue;
+        ctx.fillStyle = color(side, id);
+        ctx.fillRect(x(start), y, Math.max(1, x(end) - x(start)), 7);
+      }
+    }
+  }
+}
+
+function changeSequence(index, jumpPage = true) {
+  state.sequence = index;
+  state.blockPage = 0;
+  if (jumpPage) {
+    state.sequencePage = Math.floor(index / CHROMOSOME_PAGE);
+    buildOverview();
+  } else {
+    [...$("sequences").children].forEach((row, offset) =>
+      row.setAttribute("aria-pressed", index === state.sequencePage * CHROMOSOME_PAGE + offset));
+  }
+  $("sequence-select").value = index;
+  setWindow(0, chromosomes[index].length);
+  renderAgreement();
+  renderInspect();
+  renderTable();
+}
+
+function setWindow(start, end) {
+  const sequence = chromosomes[state.sequence];
+  if (!sequence) return;
+  const span = Math.max(1, Math.min(sequence.length, Math.round(end - start)));
+  state.start = Math.round(Math.max(0, Math.min(sequence.length - span, start)));
+  state.end = state.start + span;
+  $("range-start").value = number(state.start);
+  $("range-end").value = number(state.end);
+  $("range-error").textContent = "";
+  $("detail-meta").textContent = sequence.name + " · " + number(state.start) + "–" + number(state.end) + " bp";
+  scheduleDetail();
+}
+
+function zoom(factor) {
+  const center = (state.start + state.end) / 2;
+  const span = Math.max(1, (state.end - state.start) * factor);
+  setWindow(center - span / 2, center + span / 2);
+}
+
+function scheduleDetail() {
+  if (frame !== null) return;
+  frame = requestAnimationFrame(() => { frame = null; drawDetail(); });
+}
+
+function detailLanes(runs, side) {
+  const laneEnds = [];
+  const rectangles = [];
+  for (const [start, end, id] of runs) {
+    if (start >= state.end) break;
+    if (end <= state.start || !passes(side, id)) continue;
+    let lane = laneEnds.findIndex(value => value <= start);
+    if (lane === -1) lane = Math.min(laneEnds.length, 6);
+    laneEnds[lane] = Math.max(end, laneEnds[lane] || 0);
+    rectangles.push({start, end, id, lane, side});
+  }
+  return {rectangles, lanes: Math.max(1, laneEnds.length)};
+}
+
+function truncate(ctx, label, width) {
+  if (ctx.measureText(label).width <= width) return label;
+  let result = label;
+  while (result.length && ctx.measureText(result + "…").width > width) result = result.slice(0, -1);
+  return result + "…";
+}
+
+function sharedRuns(selected, linked, bySide) {
+  const own = bySide[selected.side].rectangles.filter(record => record.id === selected.id);
+  const other = [];
+  for (const record of bySide[1 - selected.side].rectangles) {
+    if (!linked.has(record.id)) continue;
+    const previous = other[other.length - 1];
+    if (previous && record.start <= previous[1]) previous[1] = Math.max(previous[1], record.end);
+    else other.push([record.start, record.end]);
+  }
+  const result = [];
+  let i = 0, j = 0;
+  while (i < own.length && j < other.length) {
+    const start = Math.max(own[i].start, other[j][0]), end = Math.min(own[i].end, other[j][1]);
+    if (start < end) result.push([start, end]);
+    if (own[i].end <= other[j][1]) i++;
+    else j++;
+  }
+  return result;
+}
+
+function drawDetail() {
+  const sequence = chromosomes[state.sequence];
+  visibleBlocks = [];
+  if (!sequence) return;
+  const laneHeight = 20;
+  const bySide = sequence.tracks.map(detailLanes);
+  const height = 105 + (bySide[0].lanes + bySide[1].lanes) * laneHeight;
+  const {ctx, width} = surface($("detail"), height);
+  plot = {left: width < 560 ? 77 : 133, width: 1};
+  plot.width = Math.max(1, width - plot.left - 18);
+  const span = state.end - state.start;
+  const rawX = value => plot.left + (value - state.start) / span * plot.width;
+  const x = value => rawX(Math.max(state.start, Math.min(state.end, value)));
+  const slots = Math.max(2, Math.min(Math.floor(plot.width / 103), span));
+  ctx.font = "11px system-ui";
+  ctx.textBaseline = "middle";
+  for (let i = 0; i <= slots; i++) {
+    const tick = state.start + Math.round(i * span / slots);
+    if (span < slots && i && tick === state.start + Math.round((i - 1) * span / slots)) continue;
+    const px = x(tick);
+    ctx.strokeStyle = "#dbe7e9";
+    ctx.beginPath();
+    ctx.moveTo(px, 31);
+    ctx.lineTo(px, height - 13);
+    ctx.stroke();
+    const label = span < 10000 ? number(tick) : unit(tick);
+    ctx.fillStyle = "#526b78";
+    ctx.textAlign = i === 0 ? "left" : i === slots ? "right" : "center";
+    ctx.fillText(label, px, 19);
+  }
+  const selected = state.selected;
+  const linked = selected ? new Set((links[selected.side].get(selected.id) || []).map(edge => edge[1 - selected.side])) : new Set();
+  let top = 42;
+  if (selected) {
+    ctx.fillStyle = "#d8eeea";
+    for (const [start, end] of sharedRuns(selected, linked, bySide)) {
+      ctx.fillRect(x(start), top, x(end) - x(start), height - top - 13);
+    }
+  }
+  for (const [side, {rectangles, lanes}] of bySide.entries()) {
+    const base = top;
+    ctx.fillStyle = "#183445";
+    ctx.font = "600 12px system-ui";
+    ctx.textAlign = "left";
+    ctx.fillText(truncate(ctx, data.labels[side], plot.left - 18), 12, base + 11);
+    ctx.fillStyle = "#526b78";
+    ctx.font = "10px system-ui";
+    ctx.fillText(side ? "Bottom track" : "Top track", 12, base + 26);
+    for (const record of rectangles) {
+      const {start, end, id, lane} = record;
+      const left = x(start);
+      const right = Math.max(left + 2, x(end));
+      const y = base + lane * laneHeight;
+      const focus = selected && side === selected.side && id === selected.id;
+      const counterpart = selected && side !== selected.side && linked.has(id);
+      const muted = selected && !focus && !counterpart;
+      ctx.globalAlpha = muted ? .3 : 1;
+      ctx.fillStyle = color(side, id);
+      ctx.fillRect(left, y + 3, right - left, 13);
+      if (focus || counterpart) {
+        ctx.strokeStyle = focus ? "#122c3a" : "#42766f";
+        ctx.lineWidth = focus ? 2 : 1;
+        ctx.strokeRect(left, y + 2, right - left, 15);
+      }
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1;
+      if (!muted && right - left > 38) {
+        ctx.font = "600 10px system-ui";
+        ctx.fillStyle = "#fff";
+        ctx.fillText(truncate(ctx, id, right - left - 10), left + 5, y + 10);
+      }
+      visibleBlocks.push({...record, left, right, y});
+    }
+    top += 20 * lanes + 29;
+  }
+}
+
+function selectBlock(side, id, navigate = false) {
+  state.selected = {side, id};
+  const ranges = locations[side].get(id);
+  if (navigate && ranges && !ranges.has(state.sequence)) changeSequence(ranges.keys().next().value);
+  renderInspect();
+  renderTable();
+  scheduleDetail();
+}
+
+function renderInspect() {
+  const box = $("inspect");
+  box.replaceChildren();
+  const selected = state.selected;
+  if (!selected) {
+    element("p", chromosomes.length ? "Choose a block on the map or in the table to see its matches."
+      : "Choose a block in the table to see its mapping status.", box).className = "muted";
+    return;
+  }
+  const {side, id} = selected;
+  const [relationship, bases, species, occurrences, unmapped, duplicated, ambiguous] = tracks[side].get(id);
+  const row = element("div", null, box);
+  row.className = "row";
+  element("h3", data.labels[side] + " · " + id, row);
+  element("span", palette[relationship][0], row).className = "muted";
+  const ranges = locations[side].get(id);
+  if (ranges) {
+    button("Zoom to block", row, () => {
+      const seq = ranges.has(state.sequence) ? state.sequence : ranges.keys().next().value;
+      if (state.sequence !== seq) changeSequence(seq);
+      const [start, end] = ranges.get(seq);
+      const padding = Math.max(1, Math.round((end - start) * .12));
+      setWindow(Math.max(0, start - padding), Math.min(chromosomes[seq].length, end + padding));
+      $("detail-panel").scrollIntoView({block: "nearest"});
+    }).className = "primary";
+  }
+  button("Clear selection", row, () => { state.selected = null; renderInspect(); renderTable(); scheduleDetail(); });
+  element("p", number(bases) + " ancestral bp · " + number(species) + " species · " + number(occurrences)
+    + " occurrences · " + number(unmapped) + " unmapped · " + number(duplicated) + " duplicated · "
+    + number(ambiguous) + " ambiguous", box).className = "muted";
+  const runsHere = ranges?.get(state.sequence)?.[2];
+  if (runsHere > 1) {
+    element("p", number(runsHere) + " mapped runs on " + chromosomes[state.sequence].name
+      + " belong to this block.", box).className = "muted";
+  }
+  const matches = links[side].get(id) || [];
+  if (!matches.length) {
+    element("p", ranges ? "No counterpart passed the comparison filters." : "This block has no mapped positions.", box);
+    return;
+  }
+  const wrap = element("div", null, box);
+  wrap.className = "table-wrap";
+  const table = element("table", null, wrap);
+  table.setAttribute("aria-label", "Counterparts for " + id);
+  const headings = element("tr", null, element("thead", null, table));
+  for (const label of ["Counterpart", "Overlap (bp)", "Jaccard", "Left covered", "Right covered", "Supporting species", "Strand agreement"]) {
+    element("th", label, headings).scope = "col";
+  }
+  const body = element("tbody", null, table);
+  // Keep the inspector responsive for blocks with unusually many counterparts.
+  const addMatches = () => {
+    const first = body.rows.length;
+    for (const edge of matches.slice(first, first + 50)) {
+      const matchRow = element("tr", null, body);
+      const target = edge[1 - side];
+      button(target, element("td", null, matchRow), () => selectBlock(1 - side, target, true)).className = "table-button";
+      for (const value of [number(edge[2]), percent(edge[3]), percent(edge[4]), percent(edge[5]), number(edge[6]), percent(edge[7])]) {
+        element("td", value, matchRow);
+      }
+    }
+  };
+  addMatches();
+  if (matches.length > 50) {
+    const more = button("Show more counterparts", box, () => {
+      addMatches();
+      more.hidden = body.rows.length === matches.length;
+    });
+  }
+}
+
+function renderTable() {
+  const rows = [];
+  for (const [side, byId] of tracks.entries()) {
+    for (const [id, metrics] of byId) {
+      if (!passes(side, id) || (state.query && !id.toLowerCase().includes(state.query))) continue;
+      if (!(state.all || state.query || !chromosomes.length || locations[side].get(id)?.has(state.sequence))) continue;
+      rows.push({side, id, metrics});
+    }
+  }
+  const first = state.blockPage * BLOCK_PAGE;
+  const end = Math.min(first + BLOCK_PAGE, rows.length);
+  const body = $("block-rows");
+  const focused = document.activeElement?.dataset.blockKey;
+  body.replaceChildren();
+  for (const {side, id, metrics} of rows.slice(first, end)) {
+    const row = element("tr", null, body);
+    const choose = button(id, element("td", null, row), () => {
+      selectBlock(side, id, true);
+      $("detail-panel").scrollIntoView({block: "nearest"});
+    });
+    choose.dataset.blockKey = JSON.stringify([side, id]);
+    choose.className = "table-button";
+    choose.setAttribute("aria-pressed", state.selected?.side === side && state.selected.id === id);
+    for (const value of [data.labels[side], palette[metrics[0]][0], number(metrics[1]), number(metrics[2])]) {
+      element("td", value, row);
+    }
+    if (focused === choose.dataset.blockKey) choose.focus({preventScroll: true});
+  }
+  if (!rows.length) {
+    const cell = element("td", "No blocks match these filters.", element("tr", null, body));
+    cell.colSpan = 5;
+  }
+  $("block-pages").textContent = rows.length ? (first + 1) + "–" + end + " of " + number(rows.length) : "0 blocks";
+  $("previous-blocks").disabled = first === 0;
+  $("next-blocks").disabled = end >= rows.length;
+}
+
+function hitTest(event) {
+  const box = $("detail").getBoundingClientRect();
+  const x = event.clientX - box.left, y = event.clientY - box.top;
+  for (let index = visibleBlocks.length - 1; index >= 0; index--) {
+    const record = visibleBlocks[index];
+    if (record.left <= x && record.right >= x && record.y <= y && record.y + 19 >= y) return record;
+  }
+  return null;
+}
+
+$("sequence-select").onchange = event => changeSequence(Number(event.target.value));
+$("zoom-in").onclick = () => zoom(.5);
+$("zoom-out").onclick = () => zoom(2);
+$("fit").onclick = () => setWindow(0, chromosomes[state.sequence].length);
+$("range-form").onsubmit = event => {
+  event.preventDefault();
+  const [start, end] = ["range-start", "range-end"].map(id => {
+    const raw = $(id).value.trim();
+    return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw) ? Number(raw.replaceAll(",", "")) : NaN;
+  });
+  const limit = chromosomes[state.sequence].length;
+  if (!(start >= 0 && end > start && end <= limit)) {
+    $("range-error").textContent = "Enter a start and end between 0 and " + number(limit) + " bp.";
+    return;
+  }
+  setWindow(start, end);
+};
+$("relationship-filter").onchange = event => {
+  state.filter = event.target.value;
+  state.blockPage = 0;
+  drawOverview();
+  scheduleDetail();
+  renderTable();
+};
+$("block-query").oninput = event => {
+  state.query = event.target.value.trim().toLowerCase();
+  state.blockPage = 0;
+  renderTable();
+};
+$("all-blocks").onchange = event => {
+  state.all = event.target.checked;
+  state.blockPage = 0;
+  renderTable();
+};
+
+const chart = $("detail");
+const tip = $("tooltip");
+chart.onpointerdown = event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  drag = {x: event.clientX, start: state.start, end: state.end, moved: false};
+  chart.setPointerCapture(event.pointerId);
+};
+chart.onpointermove = event => {
+  if (!event.isPrimary) return;
+  if (drag && (drag.moved || Math.abs(event.clientX - drag.x) > 4)) {
+    const shift = Math.round((drag.x - event.clientX) * (drag.end - drag.start) / plot.width);
+    drag.moved = true;
+    tip.hidden = true;
+    setWindow(drag.start + shift, drag.end + shift);
+    return;
+  }
+  const record = hitTest(event);
+  tip.hidden = !record;
+  chart.style.cursor = record ? "pointer" : "grab";
+  if (record) {
+    const runs = locations[record.side].get(record.id).get(state.sequence)[2];
+    tip.textContent = data.labels[record.side] + " · " + record.id + " · " + number(record.start) + "–" + number(record.end)
+      + " bp" + (runs > 1 ? " · " + number(runs) + " runs in this block" : "");
+    tip.style.left = Math.max(8, Math.min(event.clientX + 12, window.innerWidth - tip.offsetWidth - 8)) + "px";
+    tip.style.top = Math.max(8, Math.min(event.clientY + 13, window.innerHeight - tip.offsetHeight - 8)) + "px";
+  }
+};
+chart.onpointerup = event => {
+  if (!event.isPrimary || !drag) return;
+  if (!drag.moved) {
+    const record = hitTest(event);
+    if (record) selectBlock(record.side, record.id);
+  }
+  drag = null;
+};
+chart.onpointercancel = chart.onlostpointercapture = () => { drag = null; tip.hidden = true; };
+chart.onpointerleave = () => { tip.hidden = true; };
+chart.addEventListener("wheel", event => {
+  if (!event.shiftKey) return;
+  event.preventDefault();
+  zoom(event.deltaY < 0 ? .7 : 1.4);
+}, {passive: false});
+
+if (chromosomes.length) {
+  buildOverview();
+  setWindow(0, state.end);
+} else {
+  $("overview-pages").hidden = true;
+  for (const id of ["sequence-select", "zoom-in", "zoom-out", "fit", "range-form", "detail"]) $(id).hidden = true;
+  document.querySelector('label[for="sequence-select"]').hidden = true;
+}
+renderAgreement();
+renderInspect();
+renderTable();
+window.addEventListener("resize", () => { drawOverview(); scheduleDetail(); });
+</script>
+</body>
+</html>
