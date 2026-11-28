@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "hal-site-evaluator"
-version = "0.2.0"
+version = "0.3.0"
 description = "Run-length evaluation and matching of synteny block systems using HAL ancestral coordinates"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -28,6 +28,10 @@ hal-site-eval = "hal_site_evaluator:main"
 
 [tool.setuptools]
 py-modules = ["hal_site_evaluator"]
+packages = ["hal_site_report"]
+
+[tool.setuptools.package-data]
+hal_site_report = ["report.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

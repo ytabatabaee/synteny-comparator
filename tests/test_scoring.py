@@ -289,3 +289,137 @@ def test_mocked_liftover_preserves_occurrence_metadata(tmp_path: Path, monkeypat
     assert rows[0]["copy_id"] == "2"
     assert rows[0]["source_status"] == "candidate"
     assert rows[0]["mapping_status"] == "unique"
+
+
+def test_shared_ancestral_bases_are_counted_once_across_copies_and_species(tmp_path: Path):
+    _, outputs = run_match(
+        tmp_path,
+        [mapped_row("L", "l1", "sp1", "anc1", 0, 100),
+         mapped_row("L", "l2", "sp2", "anc1", 0, 100),
+         mapped_row("L", "l3", "sp2", "anc1", 0, 100, status="duplicated")],
+        [mapped_row("R", "r1", "sp1", "anc1", 50, 150),
+         mapped_row("R", "r2", "sp2", "anc1", 50, 150)],
+    )
+    edge, = outputs["edges"]
+    assert edge["intersection_bp"] == "50"
+    assert edge["union_bp"] == "150"
+    assert edge["jaccard"] == "0.333333"
+    assert edge["left_coverage"] == edge["right_coverage"] == "0.500000"
+    assert edge["supporting_species"] == "2"
+    assert edge["fraction_duplicated_or_ambiguous"] == "0.200000"
+
+
+def test_orientation_uses_same_species_and_omits_conflicting_strands(tmp_path: Path):
+    _, outputs = run_match(
+        tmp_path,
+        [mapped_row("L", "l1", "sp1", "anc1", 0, 100, "+"),
+         mapped_row("L", "l2", "sp1", "anc1", 0, 50, "-"),
+         mapped_row("L", "l3", "sp2", "anc1", 0, 100, "-")],
+        [mapped_row("R", "r1", "sp1", "anc1", 0, 100, "+"),
+         mapped_row("R", "r2", "sp3", "anc1", 0, 100, "+")],
+    )
+    edge, = outputs["edges"]
+    assert edge["orientation_agreement"] == "1.000000"
+    assert edge["supporting_species"] == "1"
+
+
+def test_unmapped_family_does_not_pass_consistency(tmp_path: Path):
+    _, outputs = run_match(tmp_path, [mapped_row("L", "l", "sp1", "", "", "", status="unmapped")], [])
+    metrics, = outputs["left_metrics"]
+    assert metrics["mean_occurrence_jaccard"] == "0.000000"
+    assert metrics["fraction_passing_consistency"] == "0.000000"
+
+
+def test_legacy_score_rejects_incompatible_ancestors(tmp_path: Path):
+    pred, truth = tmp_path / "pred.tsv", tmp_path / "truth.tsv"
+    for path, ancestor in [(pred, "ancestor1"), (truth, "ancestor2")]:
+        write_tsv(path, MAPPED_FIELDS, [mapped_row("B", "b", "sp1", "chr", 0, 10, ancestor=ancestor)])
+    with pytest.raises(ValueError, match="different ancestors"):
+        score_runs(pred, truth, tmp_path / "scores.tsv")
+
+
+def test_asymmetric_assignment_optimizes_total_overlap():
+    from hal_site_evaluator import select_one_to_one
+
+    weights = [[0] * 30 for _ in range(12)]
+    weights[0][:2] = [10, 9]
+    weights[1][:2] = [8, 1]
+    for i in range(2, 12):
+        weights[i][i] = 4
+    edges = [
+        {"left_block_id": f"L{i:02}", "right_block_id": f"R{j:02}",
+         "intersection_bp": weight or 1, "jaccard": "0.25", "left_coverage": "0.5", "right_coverage": "0.5"}
+        for i, row in enumerate(weights) for j, weight in enumerate(row)
+    ]
+    selected = select_one_to_one(edges)
+    assert len(selected) == 12
+    assert selected[0]["right_block_id"] == "R01"
+    assert selected[1]["right_block_id"] == "R00"
+    assert sum(edge["intersection_bp"] for edge in selected) == 57
+
+
+def test_dotted_prefix_and_html_report_keep_block_id_as_data(tmp_path: Path):
+    import json
+
+    left, right = tmp_path / "left.tsv", tmp_path / "right.tsv"
+    block = 'B,1</script><script>alert(1)</script>'
+    write_tsv(left, MAPPED_FIELDS, [mapped_row(block, "l", "sp", "seq", 0, 10)])
+    write_tsv(right, MAPPED_FIELDS, [mapped_row("R1", "r", "sp", "seq", 5, 15)])
+    summary = match_mapped(left, right, tmp_path / "comparison.v1", default_thresholds())
+    report = tmp_path / "comparison.v1.map.html"
+    assert summary["map"] == str(report)
+    assert (tmp_path / "comparison.v1.summary.json").is_file()
+    content = report.read_text()
+    assert block not in content
+    data = json.loads(content.split('id="report-data">', 1)[1].split("</script>", 1)[0])
+    assert data["families"][0][block][0] == "one_to_one"
+    assert data["chromosomes"][0]["tracks"][0] == [[0, 10, block]]
+    assert data["edges"][0][2] == 5
+
+
+def test_liftover_rejected_records_fail_even_if_hal_exits_zero(tmp_path: Path, monkeypatch):
+    from subprocess import CompletedProcess
+
+    source = tmp_path / "source.tsv"
+    output = tmp_path / "out.tsv"
+    write_tsv(source, SOURCE_FIELDS, [
+        {"block_id": "B", "species": "sp", "chrom": "not-in-hal",
+         "start": 0, "end": 10, "strand": "+"},
+    ])
+    monkeypatch.setattr("hal_site_evaluator.shutil.which", lambda exe: exe)
+    monkeypatch.setattr(
+        "hal_site_evaluator.subprocess.run",
+        lambda cmd, **kwargs: CompletedProcess(cmd, 0, "", "Unable to find sequence not-in-hal in genome sp"),
+    )
+    with pytest.raises(RuntimeError, match="rejected intervals"):
+        map_to_ancestor(source, tmp_path / "fake.hal", "anc", output, "halLiftover")
+    assert not output.exists()
+
+
+def test_correspondence_distinguishes_equal_footprints_from_a_split(tmp_path: Path):
+    summary, outputs = run_match(
+        tmp_path,
+        [mapped_row("L", "l", "sp", "anc1", 0, 100)],
+        [mapped_row("R1", "r1", "sp", "anc1", 0, 60),
+         mapped_row("R2", "r2", "sp", "anc1", 60, 100)],
+    )
+    values = summary["correspondence"]
+    assert values["jaccard"] == values["left_coverage"] == values["right_coverage"] == 1.0
+    assert values["one_to_one_shared_fraction"] == 0.6
+    assert outputs["relationships"][0]["relationship"] == "split"
+
+
+def test_correspondence_counts_bases_once_across_overlapping_pairs(tmp_path: Path):
+    summary, _ = run_match(
+        tmp_path,
+        [mapped_row("L1", "l1", "sp", "anc1", 0, 100),
+         mapped_row("L2", "l2", "sp", "anc1", 50, 150),
+         mapped_row("L3", "l3", "sp", "anc2", 0, 50)],
+        [mapped_row("R1", "r1", "sp", "anc1", 0, 100),
+         mapped_row("R2", "r2", "sp", "anc1", 50, 150)],
+    )
+    values = summary["correspondence"]
+    assert values["shared_bp"] == values["one_to_one_bp"] == 150
+    assert values["union_bp"] == 200
+    assert values["jaccard"] == values["left_coverage"] == 0.75
+    assert values["right_coverage"] == values["one_to_one_shared_fraction"] == 1.0
