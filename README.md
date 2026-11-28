@@ -1,37 +1,58 @@
-# HAL Site Evaluator
+# Synteny Comparator
 
-Compare two sets of synteny blocks on a shared ancestral genome. The evaluator uses a Cactus HAL alignment to put both sets on the same coordinates, then creates an interactive chromosome map and tables of overlaps, one-to-one matches, splits, and merges. Block IDs can differ between methods.
+## Overview
 
-## Try the map first
+Synteny Comparator compares two sets of synteny blocks on a shared reference. It finds overlaps even when the methods use different block IDs and produces an interactive chromosome map, pairwise scores, and a summary of one-to-one matches, splits, and merges. Use the built-in Cactus HAL liftover to project species intervals onto an ancestral genome, or compare block tables already expressed in shared coordinates.
 
-Use Python 3.9 or newer. From this directory, run:
+![Visual inspector on Anc1 with block A2 selected, highlighting its counterparts B2 and B3 and showing their overlap, coverage, and Jaccard scores.](example/visual-inspector.png)
+
+*In the built-in demo, Method A calls one block, A2, where Method B calls two, B2 and B3. Selecting A2 highlights the shared ancestral bases and shows a score for each pair.*
+
+## Installation
+
+Use Python 3.9 or newer. From the repository root, install and verify the command-line tool.
 
 ```bash
-python3 hal_site_evaluator.py demo --open
+python3 -m pip install .
+synteny-comparator --help
+synteny-comparator self-test
 ```
 
-The demo uses synthetic data and creates `demo/comparison.map.html`. Open that file directly if your browser does not launch. The HTML works offline and can be shared as a single file. For an installed command, run `python3 -m pip install -e .` in your Python environment, then use `hal-site-eval` in place of `python3 hal_site_evaluator.py`.
+For the built-in liftover, install the [HAL tools](https://github.com/ComparativeGenomicsToolkit/hal) and put `halLiftover` on your `PATH`. Add `halStats` to list genomes and retrieve sequence lengths. The built-in demo, self-test, and comparisons of already mapped tables run without HAL tools.
 
-## Compare your own blocks
+## Usage
 
-You need two block occurrence TSVs, a Cactus HAL file, and `halLiftover` from the HAL tools. If `halLiftover` is outside your `PATH`, pass `--hal-liftover /path/to/halLiftover`.
+### Compare two block sets
 
-Check the genome names and tree, then choose the ancestor that should provide the coordinates for both sets. The `genomes` command uses `halStats`, which is part of the same HAL tools installation. Pass `--hal-stats /path/to/halStats` if needed.
+Provide two tab-separated block occurrence tables, a HAL alignment, and the name of the ancestral genome to use as the common reference. Use `genomes` to list the names and tree in the alignment.
 
 ```bash
-hal-site-eval genomes --hal alignment.hal
-hal-site-eval eval \
+synteny-comparator genomes --hal alignment.hal
+
+synteny-comparator eval \
   --left method-a.tsv --right method-b.tsv \
   --hal alignment.hal --ancestor Ancestor \
-  --left-label "Method A" --right-label "Method B" \
   -o results/comparison --open
 ```
 
-Replace `Ancestor` with the exact genome name in your alignment. The example writes `results/comparison.map.html` and the tables beside it. The default output prefix is `comparison` in the current directory. Use a different prefix to keep multiple runs. Add `--keep-mapped` to save the ancestral TSVs for reuse.
+Replace `Ancestor` with the exact name in the HAL file. This command writes `results/comparison.map.html` and the comparison tables. The HTML report opens in a browser and can be shared as a single offline file.
 
-### Input TSV
+| Option | Purpose |
+| --- | --- |
+| `-o`, `--output-prefix` | Set the prefix for output files. Defaults to `comparison`. |
+| `--open` | Open the HTML report after the run. |
+| `--left-label`, `--right-label` | Name the block sets in the report. Defaults to the input file stems. |
+| `--keep-mapped` | Save the two lifted tables for reuse with `match`. |
+| `--no-report` | Write TSV and JSON results only. |
+| `--hal-liftover`, `--hal-stats` | Supply executable paths when the HAL tools are outside `PATH`. |
+| `--min-intersection-bp`, `--min-jaccard` | Require a minimum number of shared bases or a minimum Jaccard score for each pair. |
+| `--min-left-coverage`, `--min-right-coverage`, `--min-supporting-species` | Require coverage on either side or support from a minimum number of species. |
 
-Use a tab-separated file with the six headers below. Each data row describes one occurrence of a block. Repeat the `block_id` for other species or copies belonging to that block. Species and chromosome names must match the HAL file. Coordinates are zero-based and half-open, so `1000` to `2000` covers 1,000 bases. Use `+`, `-`, or `.` for unknown strand.
+With the default filters, any positive overlap creates a match candidate. Run `synteny-comparator eval --help` for the full list of options.
+
+### Input format
+
+Each row describes one occurrence of a block. Repeat the `block_id` for other species or copies of the same block. The two input tables can use independent block IDs. Species and chromosome names must match the HAL alignment.
 
 ```tsv
 block_id	species	chrom	start	end	strand
@@ -40,48 +61,74 @@ B1	mouse	chr1	1100	2100	+
 B2	human	chr3	5000	7000	-
 ```
 
-Optional columns are `occurrence_id`, `copy_id`, and `status`. If supplied, each `occurrence_id` must be unique within the input. The same occurrence ID can appear on multiple rows in the **mapped** TSV when liftover yields multiple runs. The mapped TSV records source and ancestral coordinates and a per-occurrence mapping status. Those statuses are estimates from the target BED runs that HAL returns. See the [worked example](example/README.md) for input and mapped tables.
+Coordinates are zero-based and half-open. Use `+`, `-`, or `.` for unknown strand. Optional columns are `occurrence_id`, `copy_id`, and `status`. An explicit `occurrence_id` must be unique within the source TSV. In the mapped TSV, the ID can repeat when a single occurrence produces multiple ancestral runs.
 
-## Read the map
+### Reuse mapped tables
 
-- **Block-set agreement** shows Jaccard and how much of each set's footprint is covered by the other. It also shows how much shared sequence falls within selected one-to-one pairs. Use **Scope** to see these metrics for all sequences or the selected sequence.
-- **Ancestral sequence overview** shows the left set on top and the right set below, on a common scale. Select a sequence to open its detailed tracks. When `halStats` is available, gray bars show full sequence lengths. Otherwise, the extent ends at the last mapped base and is marked with an asterisk.
-- **Sequence detail** shows the merged runs of each block. Hover for coordinates, click a block to highlight its counterparts, and use zoom, drag, or **Go to range** to inspect the boundaries. Gaps between runs stay visible. When a block has separate runs, the same ID labels each run and selecting either one highlights the whole block.
-- **Find a block** searches block IDs across sequences. The relationship filter applies to the map and table. Use **Include other sequences and unmapped blocks** to browse all records. Selecting a block shows coverage, Jaccard, supporting species, and strand agreement for each counterpart.
-
-In a split, one left block overlaps several right blocks. A merge is the reverse. A complex component contains multiple blocks on both sides. These labels describe the pattern of qualifying overlaps. With the default filters, a single shared base creates an edge. If tiny overlaps connect adjacent blocks, try `--min-jaccard 0.1` or a suitable `--min-intersection-bp` for your data. Run `hal-site-eval eval --help` for coverage and species filters.
-
-## Reuse mapped files
-
-If you compare the same block set several times, lift it once with `map`, or reuse the two files from `eval --keep-mapped`.
+Use `match` when both block sets are already in the same reference coordinates. It accepts tables produced by `map`, `eval --keep-mapped`, or another workflow that produces the same mapped TSV columns. The `ancestor` column identifies the shared reference, which can also be an extant assembly.
 
 ```bash
-hal-site-eval map --input method-a.tsv --hal alignment.hal --ancestor Ancestor -o method-a.mapped.tsv
-hal-site-eval match --left-mapped method-a.mapped.tsv --right-mapped method-b.mapped.tsv \
+synteny-comparator map --input method-a.tsv --hal alignment.hal --ancestor Ancestor \
+  -o method-a.mapped.tsv
+synteny-comparator map --input method-b.tsv --hal alignment.hal --ancestor Ancestor \
+  -o method-b.mapped.tsv
+
+synteny-comparator match --left-mapped method-a.mapped.tsv --right-mapped method-b.mapped.tsv \
   -o results/comparison --open
 ```
 
-`match` works without HAL tools. To show full sequence extents when matching, provide `--chrom-sizes ancestor.sizes.tsv`. This is a headerless, two-column sequence name and length file, such as the output of `halStats --chromSizes Ancestor alignment.hal`. Both `eval` and `match` accept `--no-report` for table-only runs. The legacy `score` command compares matching block IDs within each species.
+`match` accepts the same comparison filters as `eval`. To show full sequence lengths, pass `--chrom-sizes ancestor.sizes.tsv` with two headerless columns containing sequence name and length. You can generate this file with `halStats --chromSizes Ancestor alignment.hal`. The legacy `score` command compares mapped intervals with the same block ID within each species.
 
-## Output files and metrics
+## Example
 
-| Suffix | Contents |
-|---|---|
-| `.map.html` | Interactive ancestral sequence map, block search, and match inspector |
-| `.overlap_edges.tsv` | All left–right pairs passing the filters |
-| `.block_matches.tsv` | One-to-one assignment selected from those pairs, including representatives of split and merge components |
-| `.relationships.tsv` | One row per overlap component or unmatched block. The overlap column sums the qualifying pair overlaps. |
-| `.left_family_metrics.tsv`, `.right_family_metrics.tsv` | Per-block footprint, occurrence consistency, and mapping status counts |
-| `.summary.json` | Run settings, counts, whole-set agreement, and output map location |
+### Interactive demo
 
-A block's ancestral footprint is the union of its mapped intervals. **Coverage** divides shared ancestral bases by the footprint of the chosen side. **Jaccard** divides shared bases by the union of both footprints. Each ancestral base counts once per footprint even when several species or copies map there. **Supporting species** counts species whose occurrences overlap across the two sets. **Strand agreement** uses same-species overlapping bases with an unambiguous known strand on both sides and is reported as `NA` when none are available.
+```bash
+synteny-comparator demo --open
+```
 
-The agreement panel uses the union of all block footprints in each set. The Jaccard and directional coverage in this panel consider every mapped base, regardless of matching filters. Identical coverage gives a Jaccard of 1 even if one method splits a block. The one-to-one metric shows the fraction of shared bases accounted for by selected pairs, counting each base once.
+This writes `demo/comparison.map.html` using two synthetic block sets. In the sequence detail for **Anc1**, click **A2**, then **Zoom to block**, to reproduce the inspector shown above. The map highlights **B2** and **B3**, and the inspector shows their pairwise overlap with A2.
 
-The one-to-one assignment prioritizes total shared bases. It optimizes components with up to 20,000 possible left–right pairings and uses a greedy assignment for larger components. Use the overlap and relationship tables to see the full structure. In family metrics, `consensus_intervals` is the union of all mapped runs in the family. The legacy column `family_homology_purity` measures the fraction of occurrences with mapping.
+### Compare the bundled tables
 
-Run `hal-site-eval self-test` to check the installation without HAL.
+From the repository root, run `match` on the two tables in the [worked example](example/README.md).
+
+```bash
+synteny-comparator match \
+  --left-mapped example/left_blocks.mapped.tsv \
+  --right-mapped example/right_blocks.mapped.tsv \
+  -o demo/worked-example --open
+```
+
+Open `demo/worked-example.map.html` and choose **Anc3**. Block **L2** overlaps **R2** and **R3**. The example directory also contains the raw-format inputs and expected result tables.
+
+## Output
+
+| File suffix | Contents |
+| --- | --- |
+| `.map.html` | Interactive ancestral sequence overview, block tracks, and match inspector. |
+| `.overlap_edges.tsv` | All left–right pairs passing the comparison filters. |
+| `.block_matches.tsv` | Selected one-to-one pairs, including representatives of split and merge groups. |
+| `.relationships.tsv` | One row per overlap group or unmatched block. The overlap column sums qualifying pair overlaps. |
+| `.left_family_metrics.tsv`, `.right_family_metrics.tsv` | Block footprints, occurrence consistency, and mapping status counts. |
+| `.summary.json` | Run settings, counts, whole-set agreement, and map location. |
+| `.left_mapped.tsv`, `.right_mapped.tsv` | Source and ancestral intervals from `eval --keep-mapped`. Mapping status is estimated from the BED runs returned by HAL. |
+
+### Read the map
+
+- **Block-set agreement** shows the shared portion of the two sets' ancestral footprints. Use **Scope** to switch between all sequences and the selected sequence.
+- **Ancestral sequence overview** shows the left set on the top track and the right set below it. Gray bars show sequence lengths when available. An asterisk marks an extent inferred from the last mapped base.
+- **Sequence detail** aligns both tracks on the same axis. Hover for coordinates, zoom or enter a range, and click a block to inspect its counterparts. A block ID can label multiple runs when its footprint contains gaps.
+- **Find a block** searches by ID across sequences. Use the relationship filter to focus on a group such as splits or merges. The inspector reports Jaccard, directional coverage, supporting species, and strand agreement for each qualifying pair.
+
+### Interpret the scores
+
+A block's **ancestral footprint** is the union of its mapped intervals. Each base counts once even when multiple species or copies map to it. **Jaccard** is shared bp divided by the bp covered by either side. **Coverage** is shared bp divided by the footprint of the chosen side. In the block-set agreement panel, the same calculations use the pooled footprints of both sets and include all mapped bases regardless of matching filters.
+
+Two methods can cover the same bases while drawing different block boundaries. The **one-to-one** metric shows how much of the shared sequence falls within selected pairs. The assignment prioritizes total shared bp and uses a greedy approach for overlap groups with more than 20,000 possible pairings. The relationship table records the full overlap pattern, including splits, merges, and complex groups.
+
+**Supporting species** counts species whose occurrences overlap across sets. **Strand agreement** uses same-species overlapping bases with a known, unambiguous strand on both sides. In the family metrics, `consensus_intervals` gives the union of mapped runs, and the legacy field `family_homology_purity` gives the fraction of occurrences that mapped.
 
 ## License
 
-MIT
+[MIT](LICENSE)

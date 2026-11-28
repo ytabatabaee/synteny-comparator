@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Run-length HAL ancestral-coordinate evaluation for synteny blocks.
+"""Compare synteny block sets on a shared reference.
 
 Coordinates are zero-based and half-open throughout.  The ``map`` command
 batches records by species and calls ``halLiftover`` once per species.  The
 ``score`` command preserves the legacy same-label comparison, while ``match``
-compares independently named block systems by ancestral interval overlap.
+compares independently named block systems by overlap on their shared reference.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
 
-from hal_site_report import write_report
+from synteny_comparator_report import write_report
 
 __version__ = "0.3.0"
 
@@ -253,13 +253,13 @@ def map_to_ancestor(input_tsv: Path, hal: Path, ancestor: str, output_tsv: Path,
         raise RuntimeError(f"cannot find {hal_liftover!r}; put halLiftover on PATH or pass --hal-liftover")
 
     mapped_rows: list[dict[str, object]] = []
-    with tempfile.TemporaryDirectory(prefix="hal-site-eval-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="synteny-comparator-") as tmp:
         tmpdir = Path(tmp)
         for batch, (species, species_occurrences) in enumerate(sorted(by_species.items())):
             source_bed = tmpdir / f"{batch}.source.bed"
             target_bed = tmpdir / f"{batch}.ancestor.bed"
             record_to_occurrence = {
-                f"HSE{idx:012d}": occurrence
+                f"occurrence_{idx:012d}": occurrence
                 for idx, occurrence in enumerate(species_occurrences, 1)
             }
             with source_bed.open("w") as handle:
@@ -991,7 +991,7 @@ def match_mapped(left_mapped: Path, right_mapped: Path, output_prefix: Path,
 
     output_prefix.parent.mkdir(parents=True, exist_ok=True)
     # Build every artifact before replacing any existing result. Publish the summary last.
-    with tempfile.TemporaryDirectory(prefix=".hal-site-eval-", dir=output_prefix.parent) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".synteny-comparator-", dir=output_prefix.parent) as tmp:
         staging = Path(tmp)
         for suffix, fields, rows in zip(OUTPUT_SUFFIXES, (EDGE_FIELDS, MATCH_FIELDS, REL_FIELDS,
                                              FAMILY_FIELDS, FAMILY_FIELDS), (edges, matches, relationships, *metrics)):
@@ -1077,7 +1077,7 @@ def make_demo_tables(left: Path, right: Path) -> dict[str, int]:
 
 
 def self_test() -> None:
-    with tempfile.TemporaryDirectory(prefix="hal-site-test-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="synteny-comparator-test-") as tmp:
         root = Path(tmp)
         pred = root / "pred.tsv"
         truth = root / "truth.tsv"
@@ -1149,7 +1149,7 @@ def add_output_options(command: argparse.ArgumentParser, default_prefix: str, *,
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="Compare synteny blocks on a shared ancestral genome and explore the results in an HTML map.",
-        epilog="Start with 'hal-site-eval demo --open'. Use 'hal-site-eval eval --help' for your own tables.",
+        epilog="Start with 'synteny-comparator demo --open'. Use 'synteny-comparator eval --help' for your own tables.",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
@@ -1192,7 +1192,7 @@ def parser() -> argparse.ArgumentParser:
 
 def compare_command(args: argparse.Namespace) -> dict[str, object]:
     if args.command == "demo":
-        with tempfile.TemporaryDirectory(prefix="hal-site-demo-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="synteny-comparator-demo-") as tmp:
             left, right = Path(tmp) / "left.tsv", Path(tmp) / "right.tsv"
             return match_mapped(left, right, args.output_prefix, default_thresholds(),
                                 labels=("Method A", "Method B"), chrom_sizes=make_demo_tables(left, right),
@@ -1218,7 +1218,7 @@ def compare_command(args: argparse.Namespace) -> dict[str, object]:
     kept = tuple(result_path(args.output_prefix, f"{side}_mapped.tsv") for side in ("left", "right"))
     check_output_paths(input_paths, [*outputs, *kept] if args.keep_mapped else outputs)
     args.output_prefix.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".hal-site-map-", dir=args.output_prefix.parent) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".synteny-comparator-map-", dir=args.output_prefix.parent) as tmp:
         mapped = Path(tmp) / "left.tsv", Path(tmp) / "right.tsv"
         for source, target in zip(paths, mapped):
             map_to_ancestor(source, args.hal, args.ancestor, target, args.hal_liftover)
@@ -1266,7 +1266,7 @@ def main() -> int:
         elif args.command == "self-test":
             self_test()
     except (OSError, RuntimeError, ValueError) as exc:
-        print(f"hal-site-eval: {exc}", file=sys.stderr)
+        print(f"synteny-comparator: {exc}", file=sys.stderr)
         return 1
     return 0
 

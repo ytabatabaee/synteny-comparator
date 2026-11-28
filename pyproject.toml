@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "hal-site-evaluator"
+name = "synteny-comparator"
 version = "0.3.0"
-description = "Run-length evaluation and matching of synteny block systems using HAL ancestral coordinates"
+description = "Compare and visualize synteny block sets on a shared reference"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
@@ -20,18 +20,18 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/ytabatabaee/hal-site-evaluator"
-Issues = "https://github.com/ytabatabaee/hal-site-evaluator/issues"
+Homepage = "https://github.com/ytabatabaee/synteny-comparator"
+Issues = "https://github.com/ytabatabaee/synteny-comparator/issues"
 
 [project.scripts]
-hal-site-eval = "hal_site_evaluator:main"
+synteny-comparator = "synteny_comparator:main"
 
 [tool.setuptools]
-py-modules = ["hal_site_evaluator"]
-packages = ["hal_site_report"]
+py-modules = ["synteny_comparator"]
+packages = ["synteny_comparator_report"]
 
 [tool.setuptools.package-data]
-hal_site_report = ["report.html"]
+synteny_comparator_report = ["report.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

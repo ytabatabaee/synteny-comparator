@@ -2,6 +2,7 @@
 
 ## 0.3.0
 
+- Renamed the project to Synteny Comparator and the CLI to `synteny-comparator`.
 - Added whole-set and per-sequence Jaccard, directional coverage, and shared bases accounted for by one-to-one matches to the map.
 - Added a standalone interactive ancestral sequence map to `eval` and `match`, with a built-in `demo` and a HAL `genomes` command.
 - Fixed double counting shared ancestral bases when multiple species or copies map to the same coordinates.

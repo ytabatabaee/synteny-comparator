@@ -1,6 +1,17 @@
 {
   "ancestor": "Ancestor",
   "consistency_threshold": 0.5,
+  "correspondence": {
+    "jaccard": 0.7894736842105263,
+    "left_bp": 6800,
+    "left_coverage": 0.8823529411764706,
+    "one_to_one_bp": 4000,
+    "one_to_one_shared_fraction": 0.6666666666666666,
+    "right_bp": 6800,
+    "right_coverage": 0.8823529411764706,
+    "shared_bp": 6000,
+    "union_bp": 7600
+  },
   "counts": {
     "left_families": 3,
     "one_to_one_matches": 2,
@@ -13,8 +24,12 @@
     },
     "right_families": 4
   },
+  "labels": {
+    "left": "Left",
+    "right": "Right"
+  },
   "left_mapped": "left_blocks.mapped.tsv",
-  "package_version": "0.2.0",
+  "package_version": "0.3.0",
   "right_mapped": "right_blocks.mapped.tsv",
   "thresholds": {
     "min_intersection_bp": 1,

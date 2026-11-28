@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from hal_site_evaluator import (
+from synteny_comparator import (
     MAPPED_FIELDS,
     RUN_FIELDS,
     SOURCE_FIELDS,
@@ -268,12 +268,12 @@ def test_mocked_liftover_preserves_occurrence_metadata(tmp_path: Path, monkeypat
         {"block_id": "B", "occurrence_id": "occ1", "species": "sp1", "chrom": "chr1",
          "start": "0", "end": "100", "strand": "+", "copy_id": "2", "status": "candidate"}
     ])
-    monkeypatch.setattr("hal_site_evaluator.shutil.which", lambda exe: exe)
+    monkeypatch.setattr("synteny_comparator.shutil.which", lambda exe: exe)
 
     def fake_run(cmd, text, capture_output):
         target = Path(cmd[-1])
         with target.open("w") as handle:
-            handle.write("anc1\t10\t110\tHSE000000000001\t0\t+\n")
+            handle.write("anc1\t10\t110\toccurrence_000000000001\t0\t+\n")
 
         class Completed:
             returncode = 0
@@ -281,7 +281,7 @@ def test_mocked_liftover_preserves_occurrence_metadata(tmp_path: Path, monkeypat
 
         return Completed()
 
-    monkeypatch.setattr("hal_site_evaluator.subprocess.run", fake_run)
+    monkeypatch.setattr("synteny_comparator.subprocess.run", fake_run)
     map_to_ancestor(source, tmp_path / "fake.hal", "anc", output, "halLiftover")
     rows = read_dicts(output)
     assert rows[0]["block_id"] == "B"
@@ -339,7 +339,7 @@ def test_legacy_score_rejects_incompatible_ancestors(tmp_path: Path):
 
 
 def test_asymmetric_assignment_optimizes_total_overlap():
-    from hal_site_evaluator import select_one_to_one
+    from synteny_comparator import select_one_to_one
 
     weights = [[0] * 30 for _ in range(12)]
     weights[0][:2] = [10, 9]
@@ -386,9 +386,9 @@ def test_liftover_rejected_records_fail_even_if_hal_exits_zero(tmp_path: Path, m
         {"block_id": "B", "species": "sp", "chrom": "not-in-hal",
          "start": 0, "end": 10, "strand": "+"},
     ])
-    monkeypatch.setattr("hal_site_evaluator.shutil.which", lambda exe: exe)
+    monkeypatch.setattr("synteny_comparator.shutil.which", lambda exe: exe)
     monkeypatch.setattr(
-        "hal_site_evaluator.subprocess.run",
+        "synteny_comparator.subprocess.run",
         lambda cmd, **kwargs: CompletedProcess(cmd, 0, "", "Unable to find sequence not-in-hal in genome sp"),
     )
     with pytest.raises(RuntimeError, match="rejected intervals"):
